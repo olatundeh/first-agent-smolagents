@@ -110,14 +110,15 @@ def pull_messages_from_step(
 
         # Calculate duration and token information
         step_footnote = f"{step_number}"
-        if hasattr(step_log, "input_token_count") and hasattr(step_log, "output_token_count"):
+        input_token_count = getattr(step_log, "input_token_count", None)
+        output_token_count = getattr(step_log, "output_token_count", None)
+        if input_token_count is not None and output_token_count is not None:
             token_str = (
-                f" | Input-tokens:{step_log.input_token_count:,} | Output-tokens:{step_log.output_token_count:,}"
+                f" | Input-tokens:{input_token_count:,} | Output-tokens:{output_token_count:,}"
             )
             step_footnote += token_str
-        if hasattr(step_log, "duration"):
-            step_duration = f" | Duration: {round(float(step_log.duration), 2)}" if step_log.duration else None
-            step_footnote += step_duration
+        if getattr(step_log, "duration", None):
+            step_footnote += f" | Duration: {round(float(step_log.duration), 2)}"
         step_footnote = f"""<span style="color: #bbbbc2; font-size: 12px;">{step_footnote}</span> """
         yield gr.ChatMessage(role="assistant", content=f"{step_footnote}")
         yield gr.ChatMessage(role="assistant", content="-----")
@@ -141,12 +142,14 @@ def stream_to_gradio(
 
     for step_log in agent.run(task, stream=True, reset=reset_agent_memory, additional_args=additional_args):
         # Track tokens if model provides them
-        if hasattr(agent.model, "last_input_token_count"):
-            total_input_tokens += agent.model.last_input_token_count
-            total_output_tokens += agent.model.last_output_token_count
+        input_token_count = getattr(agent.model, "last_input_token_count", None)
+        output_token_count = getattr(agent.model, "last_output_token_count", None)
+        if input_token_count is not None and output_token_count is not None:
+            total_input_tokens += input_token_count
+            total_output_tokens += output_token_count
             if isinstance(step_log, ActionStep):
-                step_log.input_token_count = agent.model.last_input_token_count
-                step_log.output_token_count = agent.model.last_output_token_count
+                step_log.input_token_count = input_token_count
+                step_log.output_token_count = output_token_count
 
         for message in pull_messages_from_step(
             step_log,
@@ -266,12 +269,11 @@ class GradioUI:
             file_uploads_log = gr.State([])
             chatbot = gr.Chatbot(
                 label="Agent",
-                type="messages",
                 avatar_images=(
                     None,
                     "https://huggingface.co/datasets/agents-course/course-images/resolve/main/en/communication/Alfred.png",
                 ),
-                resizeable=True,
+                resizable=True,
                 scale=1,
             )
             # If an upload folder is provided, enable the upload feature
